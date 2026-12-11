@@ -14,7 +14,7 @@ BATCH = 16
 SIZE = 256
 SEED = 42
 ROOT = "Dataset_BUSI_with_GT"
-DEVICE = "cuda"
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 # ---------- 1. Collect images + merge masks ----------
 def get_samples():
@@ -169,6 +169,6 @@ if __name__ == "__main__":
             best = vd
             torch.save(model.state_dict(), "best_grouped_split.pt")
 
-    model.load_state_dict(torch.load("best_grouped_split.pt"))
+    model.load_state_dict(torch.load("best_grouped_split.pt", map_location=DEVICE))
     td, ti = evaluate(model, tel)
     print(f"TEST dice {td:.3f}  iou {ti:.3f}")

@@ -1,0 +1,9 @@
+# Tested with Python 3.10+. Install PyTorch for your machine first (CPU or CUDA):
+# https://pytorch.org/get-started/locally/
+torch
+segmentation-models-pytorch
+albumentations
+opencv-python
+numpy
+scikit-learn
+matplotlib

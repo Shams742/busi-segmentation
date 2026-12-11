@@ -1,3 +1,5 @@
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # so "import train" works from the repo root
 import csv
 import os
 from collections import defaultdict
