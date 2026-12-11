@@ -1,30 +1,19 @@
-\# BUSI Ultrasound Lesion Segmentation
+# BUSI Ultrasound Lesion Segmentation
 
-
-
-\## Goal
+## Goal
 
 Train a U-Net with a ResNet34 encoder to segment lesion masks in BUSI breast ultrasound images. This is a learning project, not a clinical tool.
 
+## Data and split
 
+- 647 images
+- Similar-image groups were kept within one split to reduce data leakage.
+- Train: 449 images; validation: 100; test: 98.
+- Dataset: BUSI (Al-Dhabyani et al., 2020). See README for the full citation.
 
-\## Data and split
-
-\- 647 images
-
-\- Similar-image groups were kept within one split to reduce data leakage.
-
-\- Train: 449 images; validation: 100; test: 98.
-
-\- Dataset source and license: verify and cite the source used.
-
-
-
-\## Experiments
+## Experiments
 
 Both models used the same grouped split.
-
-
 
 | Model | Threshold | Validation Dice / IoU | Test Dice / IoU |
 
@@ -34,16 +23,11 @@ Both models used the same grouped split.
 
 | Balanced sampling | 0.35 | 0.835 / 0.745 | 0.768 / 0.681 |
 
-
-
 Balanced sampling improved validation results but did not improve the test result on this split.
 
-
-
-\## Limitations and next work
+## Limitations and next work
 
 The model still makes large segmentation errors on some images. Results come from one split and should not be treated as clinical performance. Future work could test more grouped splits and improve the handling of difficult cases.
-
 
 ## Paired validation comparison
 
