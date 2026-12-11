@@ -15,6 +15,10 @@ Held-out **test set (98 images)**, model `best_grouped_split.pt`, threshold 0.30
 | Original | 0.30 | 0.819 / 0.729 | **0.772 / 0.688** |
 | Balanced sampling | 0.35 | 0.835 / 0.745 | 0.768 / 0.681 |
 
+![Test-set examples: image, ground truth, prediction overlay](assets/test_examples.png)
+
+*Two best and two median test cases. Red: prediction. Green outline: ground truth.*
+
 ![Mean Dice by model and class](assets/dice_comparison.png)
 
 - **Malignant lesions are harder**: validation Dice 0.73 vs 0.86 for benign lesions. Malignant lesions often have irregular borders, which are harder to trace.
@@ -65,7 +69,7 @@ Runs on a GPU if one is available, otherwise on the CPU (slow for training). Mod
 | `train.py` | Data loading, duplicate-aware split, U-Net training, Dice/IoU |
 | `train_balanced.py` | Same split, malignant oversampling |
 | `predict.py` | Segment a single image and save an overlay |
-| `make_figures.py` | Regenerate README figures from the test set |
+| `make_figures.py` | Regenerate the test-set figures (`assets/test_examples.png`, `assets/test_failures.png`) |
 | `duplicate_pairs.csv` | Manually reviewed near-duplicate pairs |
 | `split_manifest.csv` | Train / validation / test assignment for every image |
 | `experiments/` | Day-by-day experiment scripts and their outputs (threshold search, failure review, per-class metrics, paired comparison) |
