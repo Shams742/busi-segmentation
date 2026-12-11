@@ -70,6 +70,7 @@ Runs on a GPU if one is available, otherwise on the CPU (slow for training). Mod
 | `train_balanced.py` | Same split, malignant oversampling |
 | `predict.py` | Segment a single image and save an overlay |
 | `make_figures.py` | Regenerate the test-set figures (`assets/test_examples.png`, `assets/test_failures.png`) |
+| `demo/` | Gradio web demo (Hugging Face Spaces): upload an image and see the predicted lesion. `demo/export_weights.py` writes the 49 MB half-precision weights it uses |
 | `duplicate_pairs.csv` | Manually reviewed near-duplicate pairs |
 | `split_manifest.csv` | Train / validation / test assignment for every image |
 | `experiments/` | Day-by-day experiment scripts and their outputs (threshold search, failure review, per-class metrics, paired comparison) |
