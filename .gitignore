@@ -4,3 +4,4 @@ Dataset_BUSI_with_GT/
 __pycache__/
 day1_samples.png
 worst*.png
+*.onnx

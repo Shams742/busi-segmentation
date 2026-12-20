@@ -2,6 +2,8 @@
 
 A U-Net (ResNet34 encoder) that outlines lesions in breast ultrasound images, built as a medical-imaging learning project. The focus is on **honest evaluation**: duplicate-aware data splits, threshold tuning on validation only, and a written review of where the model fails.
 
+**[Try the live demo](https://huggingface.co/spaces/shams742/busi-segmentation)**: upload an ultrasound image and see the predicted lesion. The model runs in your browser (ONNX Runtime Web), so images are not uploaded anywhere.
+
 > Research and learning code only. Not a medical device and not for clinical use.
 
 ![Dataset samples: image, ground-truth mask, and overlay](assets/dataset_samples.png)
@@ -70,7 +72,8 @@ Runs on a GPU if one is available, otherwise on the CPU (slow for training). Mod
 | `train_balanced.py` | Same split, malignant oversampling |
 | `predict.py` | Segment a single image and save an overlay |
 | `make_figures.py` | Regenerate the test-set figures (`assets/test_examples.png`, `assets/test_failures.png`) |
-| `demo/` | Gradio web demo (Hugging Face Spaces): upload an image and see the predicted lesion. `demo/export_weights.py` writes the 49 MB half-precision weights it uses |
+| `web/` | The live demo: a static page that runs the model in the browser with ONNX Runtime Web. `web/export_onnx.py` writes the 49 MB `model.onnx` (float16 weights; same masks as the PyTorch model on the test set) |
+| `demo/` | Alternative Gradio demo that runs the model on a Python server (`python demo/app.py`) |
 | `duplicate_pairs.csv` | Manually reviewed near-duplicate pairs |
 | `split_manifest.csv` | Train / validation / test assignment for every image |
 | `experiments/` | Day-by-day experiment scripts and their outputs (threshold search, failure review, per-class metrics, paired comparison) |
