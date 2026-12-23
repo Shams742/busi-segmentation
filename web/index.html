@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breast Ultrasound Lesion Segmentation</title>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.min.js"></script>
+<style>
+  :root { --bg: #0f172a; --card: #1e293b; --text: #e2e8f0; --muted: #94a3b8; --accent: #ef4444; --border: #334155; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 48px; }
+  h1 { margin: 0 0 8px; font-size: 1.8rem; }
+  a { color: #7dd3fc; }
+  .lead { color: var(--muted); margin: 0 0 12px; }
+  .note { border-left: 3px solid var(--accent); padding: 8px 14px; background: #2a1a1f; border-radius: 4px; margin: 16px 0 24px; font-size: .95rem; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .card h2 { margin: 0 0 12px; font-size: 1rem; color: var(--muted); font-weight: 600; }
+  .drop { border: 2px dashed var(--border); border-radius: 10px; min-height: 260px; display: flex; align-items: center; justify-content: center; text-align: center; cursor: pointer; color: var(--muted); padding: 12px; }
+  .drop.over { border-color: #7dd3fc; }
+  canvas { max-width: 100%; height: auto; border-radius: 8px; display: block; margin: 0 auto; }
+  #result-box { min-height: 260px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+  #status { margin-top: 12px; font-size: 1rem; }
+  .examples { display: flex; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+  .examples img { width: 96px; height: 72px; object-fit: cover; border-radius: 8px; border: 2px solid transparent; cursor: pointer; }
+  .examples img:hover { border-color: #7dd3fc; }
+  .small { font-size: .85rem; color: var(--muted); }
+  footer { margin-top: 28px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Breast Ultrasound Lesion Segmentation</h1>
+  <p class="lead">Upload a breast ultrasound image and the model outlines the lesion in red.
+    U-Net with a ResNet34 encoder trained on the BUSI dataset with a duplicate-aware split:
+    <strong>test Dice 0.77 / IoU 0.69</strong> on 98 held-out images.
+    Code and evaluation: <a href="https://github.com/Shams742/busi-segmentation" target="_blank" rel="noopener">github.com/Shams742/busi-segmentation</a>.</p>
+  <div class="note"><strong>Research and learning demo only.</strong> Not a medical device. Do not use it for diagnosis or any clinical decision.</div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Ultrasound image</h2>
+      <label class="drop" id="drop">
+        <input type="file" id="file" accept="image/*" hidden>
+        <span id="drop-text">Drop an image here or click to upload</span>
+        <canvas id="input-canvas" hidden></canvas>
+      </label>
+      <div class="small" style="margin-top:12px">Examples from the held-out test set (the model never saw them in training):</div>
+      <div class="examples">
+        <img src="examples/benign_9.png" alt="Benign example">
+        <img src="examples/malignant_163.png" alt="Malignant example 1">
+        <img src="examples/malignant_180.png" alt="Malignant example 2">
+      </div>
+    </section>
+    <section class="card">
+      <h2>Predicted lesion</h2>
+      <div id="result-box"><canvas id="output-canvas" hidden></canvas><span id="result-empty">The result appears here.</span></div>
+      <div id="status" aria-live="polite">Loading the model (about 49 MB, only on the first visit)...</div>
+    </section>
+  </div>
+
+  <footer class="small">
+    Runs entirely in your browser with ONNX Runtime Web; images are not uploaded anywhere.
+    Dataset: Al-Dhabyani W, Gomaa M, Khaled H, Fahmy A. Dataset of breast ultrasound images. Data in Brief, 2020.
+    <a href="https://doi.org/10.1016/j.dib.2019.104863" target="_blank" rel="noopener">doi:10.1016/j.dib.2019.104863</a>
+  </footer>
+</main>
+
+<script>
+const SIZE = 256;
+const THRESHOLD = 0.30;            // chosen on the validation set
+const MEAN = [0.485, 0.456, 0.406];
+const STD = [0.229, 0.224, 0.225];
+const MIN_REGION = 0.001;          // ignore specks smaller than 0.1% of the image
+
+const statusEl = document.getElementById('status');
+const inCanvas = document.getElementById('input-canvas');
+const outCanvas = document.getElementById('output-canvas');
+let session = null;
+let pending = null;
+
+ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
+
+ort.InferenceSession.create('model.onnx', { executionProviders: ['wasm'] })
+  .then(s => {
+    session = s;
+    statusEl.textContent = 'Model ready. Upload an image or click an example.';
+    if (pending) { const img = pending; pending = null; run(img).catch(e => { statusEl.textContent = 'Something went wrong: ' + e.message; }); }
+  })
+  .catch(e => { statusEl.textContent = 'Could not load the model: ' + e.message; });
+
+function loadImage(src) {
+  const img = new Image();
+  // Example files may be served from Hugging Face's file CDN (another origin);
+  // ask for CORS so the canvas can read their pixels.
+  if (!src.startsWith('blob:')) img.crossOrigin = 'anonymous';
+  img.onload = () => run(img).catch(e => { statusEl.textContent = 'Something went wrong: ' + e.message; });
+  img.onerror = () => { statusEl.textContent = 'Could not read that image.'; };
+  img.src = src;
+}
+
+document.getElementById('file').addEventListener('change', e => {
+  const f = e.target.files[0];
+  if (f) loadImage(URL.createObjectURL(f));
+});
+const drop = document.getElementById('drop');
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => {
+  e.preventDefault(); drop.classList.remove('over');
+  const f = e.dataTransfer.files[0];
+  if (f) loadImage(URL.createObjectURL(f));
+});
+document.querySelectorAll('.examples img').forEach(el => el.addEventListener('click', () => loadImage(el.src)));
+
+async function run(img) {
+  const w = img.naturalWidth, h = img.naturalHeight;
+  inCanvas.width = w; inCanvas.height = h;
+  const ictx = inCanvas.getContext('2d');
+  ictx.drawImage(img, 0, 0);
+  inCanvas.hidden = false;
+  document.getElementById('drop-text').hidden = true;
+
+  if (!session) { pending = img; statusEl.textContent = 'Still loading the model...'; return; }
+  statusEl.textContent = 'Segmenting...';
+  await new Promise(r => setTimeout(r, 20));
+
+  // 1. Resize to 256x256 (bilinear, same as OpenCV) and normalise like training (ImageNet mean/std, NCHW).
+  const src = ictx.getImageData(0, 0, w, h).data;
+  const input = new Float32Array(3 * SIZE * SIZE);
+  for (let c = 0; c < 3; c++) {
+    const plane = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) plane[i] = src[i * 4 + c];
+    const r = resizeBilinear(plane, w, h, SIZE, SIZE);
+    for (let i = 0; i < SIZE * SIZE; i++) input[c * SIZE * SIZE + i] = (Math.round(r[i]) / 255 - MEAN[c]) / STD[c];
+  }
+
+  // 2. Run the model.
+  const t0 = performance.now();
+  const out = await session.run({ image: new ort.Tensor('float32', input, [1, 3, SIZE, SIZE]) });
+  const logits = out.logits.data;
+  const ms = Math.round(performance.now() - t0);
+
+  // 3. Probability map back to the original size (bilinear), then threshold.
+  const prob = new Float32Array(SIZE * SIZE);
+  for (let i = 0; i < SIZE * SIZE; i++) prob[i] = 1 / (1 + Math.exp(-logits[i]));
+  const big = resizeBilinear(prob, SIZE, SIZE, w, h);
+  const mask = new Uint8Array(w * h);
+  let area = 0;
+  for (let i = 0; i < w * h; i++) { if (big[i] > THRESHOLD) { mask[i] = 1; area++; } }
+
+  // 4. Red overlay plus outline, like predict.py.
+  outCanvas.width = w; outCanvas.height = h;
+  const octx = outCanvas.getContext('2d');
+  octx.drawImage(img, 0, 0);
+  const od = octx.getImageData(0, 0, w, h);
+  const d = od.data;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (!mask[i]) continue;
+      let edge = false;
+      for (let dy = -2; dy <= 2 && !edge; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const yy = y + dy, xx = x + dx;
+        if (yy < 0 || yy >= h || xx < 0 || xx >= w || !mask[yy * w + xx]) { edge = true; break; }
+      }
+      const k = i * 4;
+      if (edge) { d[k] = 255; d[k + 1] = 0; d[k + 2] = 0; }
+      else { d[k] = 0.55 * d[k] + 0.45 * 255; d[k + 1] = 0.55 * d[k + 1]; d[k + 2] = 0.55 * d[k + 2]; }
+    }
+  }
+  octx.putImageData(od, 0, 0);
+  outCanvas.hidden = false;
+  document.getElementById('result-empty').hidden = true;
+
+  // 5. Summary.
+  if (!area) { statusEl.textContent = `No lesion found by the model. (${ms} ms)`; return; }
+  const regions = countRegions(mask, w, h, MIN_REGION * w * h);
+  statusEl.textContent = `Lesion area: ${(100 * area / (w * h)).toFixed(1)}% of the image ` +
+    `(${regions} region${regions === 1 ? '' : 's'}). Inference: ${ms} ms in your browser.`;
+}
+
+// Bilinear resize with half-pixel centres, matching cv2.resize(..., INTER_LINEAR).
+function resizeBilinear(srcArr, sw, sh, dw, dh) {
+  const out = new Float32Array(dw * dh);
+  const sx = sw / dw, sy = sh / dh;
+  for (let y = 0; y < dh; y++) {
+    let fy = (y + 0.5) * sy - 0.5;
+    if (fy < 0) fy = 0;
+    let y0 = Math.floor(fy); if (y0 > sh - 1) y0 = sh - 1;
+    const y1 = Math.min(y0 + 1, sh - 1), wy = Math.min(fy - y0, 1);
+    for (let x = 0; x < dw; x++) {
+      let fx = (x + 0.5) * sx - 0.5;
+      if (fx < 0) fx = 0;
+      let x0 = Math.floor(fx); if (x0 > sw - 1) x0 = sw - 1;
+      const x1 = Math.min(x0 + 1, sw - 1), wx = Math.min(fx - x0, 1);
+      const a = srcArr[y0 * sw + x0], b = srcArr[y0 * sw + x1];
+      const c = srcArr[y1 * sw + x0], d = srcArr[y1 * sw + x1];
+      out[y * dw + x] = (a * (1 - wx) + b * wx) * (1 - wy) + (c * (1 - wx) + d * wx) * wy;
+    }
+  }
+  return out;
+}
+
+function countRegions(mask, w, h, minSize) {
+  const seen = new Uint8Array(w * h);
+  const stack = new Int32Array(w * h);
+  let regions = 0;
+  for (let s = 0; s < w * h; s++) {
+    if (!mask[s] || seen[s]) continue;
+    let top = 0, size = 0;
+    stack[top++] = s; seen[s] = 1;
+    while (top) {
+      const i = stack[--top]; size++;
+      const x = i % w, y = (i / w) | 0;
+      if (x > 0 && mask[i - 1] && !seen[i - 1]) { seen[i - 1] = 1; stack[top++] = i - 1; }
+      if (x < w - 1 && mask[i + 1] && !seen[i + 1]) { seen[i + 1] = 1; stack[top++] = i + 1; }
+      if (y > 0 && mask[i - w] && !seen[i - w]) { seen[i - w] = 1; stack[top++] = i - w; }
+      if (y < h - 1 && mask[i + w] && !seen[i + w]) { seen[i + w] = 1; stack[top++] = i + w; }
+    }
+    if (size >= minSize) regions++;
+  }
+  return regions;
+}
+</script>
+</body>
+</html>
